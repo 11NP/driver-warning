@@ -18,7 +18,8 @@
 </head>
 <body>
   <div id="app">
-    <!-- Splash Screen -->
+
+    <!-- ═══ SPLASH SCREEN — shown until everything is loaded ═══ -->
     <div id="splash-screen">
       <div class="splash-grid"></div>
       <div class="splash-content">
@@ -50,17 +51,20 @@
       <div class="splash-corner bottom-right">PWA</div>
     </div>
 
-    <!-- Main App -->
+    <!-- ═══ MAIN APP — hidden until init complete ═══ -->
     <div id="main-app" class="hidden">
-      <!-- Video Canvas Layer -->
+
+      <!-- Video + Canvas Layers -->
       <div id="camera-view">
         <video id="video" playsinline autoplay muted></video>
         <canvas id="overlay-canvas"></canvas>
         <canvas id="lane-canvas"></canvas>
+        <div class="vignette"></div>
       </div>
 
-      <!-- HUD Overlays -->
+      <!-- HUD Overlay -->
       <div id="hud-overlay">
+
         <!-- Top Bar -->
         <div class="hud-top">
           <div class="hud-badge status-badge" id="status-badge">
@@ -73,7 +77,7 @@
           </div>
         </div>
 
-        <!-- Side Stats -->
+        <!-- Left Stats -->
         <div class="hud-left">
           <div class="stat-panel">
             <div class="stat-label">NEAREST</div>
@@ -95,7 +99,7 @@
           <div class="alert-text" id="alert-text">COLLISION WARNING</div>
         </div>
 
-        <!-- Detection Legend -->
+        <!-- Legend -->
         <div class="hud-legend">
           <div class="legend-item"><span class="legend-dot safe"></span>SAFE &gt;5m</div>
           <div class="legend-item"><span class="legend-dot medium"></span>MED 2-5m</div>
@@ -109,22 +113,24 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
                 <path d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/>
                 <path d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/>
-                <path d="M19 4l-3 3m0-3l3 3" stroke-width="1"/>
               </svg>
               <span>SWITCH</span>
             </button>
-            <button class="ctrl-btn primary" id="btn-start">
+
+            <button class="ctrl-btn primary" id="btn-start" disabled>
               <svg viewBox="0 0 24 24" fill="currentColor">
                 <polygon points="5,3 19,12 5,21"/>
               </svg>
-              <span>START MONITORING</span>
+              <span>LOADING...</span>
             </button>
+
             <button class="ctrl-btn danger hidden" id="btn-stop">
               <svg viewBox="0 0 24 24" fill="currentColor">
                 <rect x="6" y="6" width="12" height="12" rx="1"/>
               </svg>
               <span>STOP</span>
             </button>
+
             <button class="ctrl-btn secondary" id="btn-dashboard" title="Dashboard">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
                 <rect x="2" y="3" width="7" height="9" rx="1"/>
@@ -138,7 +144,7 @@
         </div>
       </div>
 
-      <!-- Performance Dashboard (slide-up panel) -->
+      <!-- Performance Dashboard Panel -->
       <div id="dashboard-panel" class="hidden">
         <div class="dash-header">
           <span>PERFORMANCE MONITOR</span>
@@ -148,22 +154,22 @@
         <div class="dash-grid">
           <div class="dash-card">
             <div class="dash-card-label">FPS</div>
-            <canvas id="fps-chart" width="200" height="60"></canvas>
+            <canvas id="fps-chart" width="200" height="50"></canvas>
             <div class="dash-card-value" id="dash-fps">--</div>
           </div>
           <div class="dash-card">
             <div class="dash-card-label">DETECTION LATENCY</div>
-            <canvas id="latency-chart" width="200" height="60"></canvas>
+            <canvas id="latency-chart" width="200" height="50"></canvas>
             <div class="dash-card-value" id="dash-latency">-- ms</div>
           </div>
           <div class="dash-card">
             <div class="dash-card-label">DEPTH INFERENCE</div>
-            <canvas id="depth-chart" width="200" height="60"></canvas>
+            <canvas id="depth-chart" width="200" height="50"></canvas>
             <div class="dash-card-value" id="dash-depth">-- ms</div>
           </div>
           <div class="dash-card">
             <div class="dash-card-label">DETECTIONS / SEC</div>
-            <canvas id="detections-chart" width="200" height="60"></canvas>
+            <canvas id="detections-chart" width="200" height="50"></canvas>
             <div class="dash-card-value" id="dash-detections">--</div>
           </div>
         </div>
@@ -175,7 +181,7 @@
         </div>
       </div>
 
-      <!-- Install PWA Prompt -->
+      <!-- PWA Install Prompt -->
       <div id="install-prompt" class="hidden">
         <div class="install-content">
           <div class="install-icon">📱</div>
@@ -187,12 +193,15 @@
           <button id="btn-dismiss-install">✕</button>
         </div>
       </div>
-    </div>
-  </div>
 
-  <!-- Scripts -->
+    </div><!-- /main-app -->
+  </div><!-- /app -->
+
+  <!-- TensorFlow.js + COCO-SSD (load before app scripts) -->
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+
+  <!-- App modules — order matters -->
   <script src="src/utils/EventBus.js"></script>
   <script src="src/performance/PerformanceMonitor.js"></script>
   <script src="src/camera/CameraManager.js"></script>

@@ -4,7 +4,7 @@
   "description": "Real-time vision-based collision detection and alert system",
   "start_url": "/",
   "display": "fullscreen",
-  "orientation": "portrait",
+  "orientation": "landscape",
   "background_color": "#0a0a0f",
   "theme_color": "#0a0a0f",
   "icons": [

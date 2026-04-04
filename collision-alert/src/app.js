@@ -1,4 +1,4 @@
-// app.js — Main application orchestrator
+// app.js — CollisionGuard Main Orchestrator (Final)
 (async function CollisionGuardApp() {
   'use strict';
 
@@ -7,125 +7,168 @@
   let animFrameId = null;
   let deferredInstallPrompt = null;
 
-  // ===== INIT MODULES =====
-  const camera = new CameraManager();
-  const detector = new ObjectDetector();
+  // ===== MODULES =====
+  const camera        = new CameraManager();
+  const detector      = new ObjectDetector();
   const depthEstimator = new DepthEstimator();
-  const laneDetector = new LaneDetector();
-  const predictor = new CollisionPredictor();
-  const alertSystem = new AlertSystem();
-  const hud = new HUD();
-  const dashboard = new Dashboard();
+  const laneDetector  = new LaneDetector();
+  const predictor     = new CollisionPredictor();
+  const alertSystem   = new AlertSystem();
+  const hud           = new HUD();
+  const dashboard     = new Dashboard();
 
   // ===== DOM REFS =====
-  const splash = document.getElementById('splash-screen');
-  const mainApp = document.getElementById('main-app');
-  const loadingFill = document.getElementById('loading-fill');
+  const splash        = document.getElementById('splash-screen');
+  const mainApp       = document.getElementById('main-app');
+  const loadingFill   = document.getElementById('loading-fill');
   const loadingStatus = document.getElementById('loading-status');
-  const btnStart = document.getElementById('btn-start');
-  const btnStop = document.getElementById('btn-stop');
-  const btnSwitch = document.getElementById('btn-switch-camera');
-  const hudOverlay = document.getElementById('hud-overlay');
+  const btnStart      = document.getElementById('btn-start');
+  const btnStop       = document.getElementById('btn-stop');
+  const btnSwitch     = document.getElementById('btn-switch-camera');
+  const hudOverlay    = document.getElementById('hud-overlay');
 
-  // ===== SPLASH LOADING =====
+  // ===== PROGRESS BAR =====
   function setProgress(pct, msg) {
     loadingFill.style.width = `${pct}%`;
     loadingStatus.textContent = msg;
   }
 
+  // =========================================================================
+  // INIT — runs on page load, splash stays visible the whole time
+  // =========================================================================
   async function initApp() {
+    // Keep main app fully hidden — nothing is tappable until we're done
+    mainApp.classList.add('hidden');
+
     try {
-      setProgress(10, 'Registering service worker...');
+      setProgress(8, 'Registering service worker...');
       await registerSW();
 
-      setProgress(20, 'Setting up TensorFlow.js...');
-      // Model load with progress callback
+      setProgress(18, 'Loading TensorFlow.js...');
       await detector.load((progress, msg) => {
-        setProgress(20 + progress * 60, msg);
+        setProgress(18 + progress * 62, msg);
       });
 
-      setProgress(85, 'Preparing audio system...');
+      setProgress(83, 'Warming up GPU shaders...');
+      // Pre-compile WebGL shaders NOW so first real inference is instant
+      await warmUpDetector();
+
+      setProgress(93, 'Preparing audio engine...');
       alertSystem.init();
 
-      setProgress(95, 'Loading interface...');
-      await new Promise(r => setTimeout(r, 400));
+      setProgress(100, 'Ready — tap START to begin ✓');
+      await new Promise(r => setTimeout(r, 700));
 
-      setProgress(100, 'System ready ✓');
-      await new Promise(r => setTimeout(r, 600));
-
-      // Show main app
+      // Fade out splash
+      splash.style.transition = 'opacity 0.4s ease';
+      splash.style.opacity = '0';
+      await new Promise(r => setTimeout(r, 420));
       splash.classList.add('hidden');
+      splash.style.opacity = '';
+
+      // Reveal app — button is now active
       mainApp.classList.remove('hidden');
+      btnStart.disabled = false;
+      btnStart.querySelector('span').textContent = 'START MONITORING';
+
       setupControls();
       setupPWAInstall();
 
     } catch (err) {
-      console.error('[App] Initialization failed:', err);
-      setProgress(0, `Error: ${err.message}. Check camera permissions.`);
-      loadingFill.style.background = 'var(--c-danger)';
+      console.error('[App] Init failed:', err);
+      setProgress(0, `Error: ${err.message}`);
+      loadingFill.style.background = '#ff2244';
+      // Still show the app after 2s so user can see something
+      await new Promise(r => setTimeout(r, 2000));
+      splash.classList.add('hidden');
+      mainApp.classList.remove('hidden');
+      hud.setStatus('ERROR', '');
     }
   }
 
-  // ===== SERVICE WORKER =====
+  // Pre-warm: run one dummy inference to compile all WebGL shaders
+  async function warmUpDetector() {
+    try {
+      const dummy = document.createElement('canvas');
+      dummy.width = 128;
+      dummy.height = 128;
+      await detector.model.detect(dummy);
+      // Set mobile-optimised frame interval after warmup
+      detector.setFrameInterval('ontouchstart' in window ? 3 : 2);
+      console.log('[App] GPU warmup complete');
+    } catch (e) {
+      console.warn('[App] Warmup skipped:', e.message);
+    }
+  }
+
+  // =========================================================================
+  // SERVICE WORKER
+  // =========================================================================
   async function registerSW() {
     if (!('serviceWorker' in navigator)) return;
     try {
-      const reg = await navigator.serviceWorker.register('/public/service-worker.js', { scope: '/' });
+      // Use relative path so it works on any GitHub Pages subdirectory
+      const reg = await navigator.serviceWorker.register('./public/service-worker.js', { scope: './' });
       console.log('[SW] Registered:', reg.scope);
     } catch (e) {
       console.warn('[SW] Registration failed:', e.message);
     }
   }
 
-  // ===== CONTROLS =====
+  // =========================================================================
+  // CONTROLS — set up after app is revealed
+  // =========================================================================
   function setupControls() {
-    btnStart.addEventListener('click', startMonitoring);
-    btnStop.addEventListener('click', stopMonitoring);
-    btnSwitch.addEventListener('click', async () => {
-      if (isRunning) {
-        stopLoop();
-        await camera.switchCamera();
-        startLoop();
-      } else {
-        await camera.switchCamera();
-      }
-    });
+    // touchend for instant response on mobile (no 300ms click delay)
+    function addTap(el, fn) {
+      el.addEventListener('touchend', (e) => { e.preventDefault(); fn(); }, { passive: false });
+      el.addEventListener('click', fn);
+    }
 
-    // Prevent double-tap zoom on buttons
-    document.querySelectorAll('.ctrl-btn').forEach(btn => {
-      btn.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
-    });
+    addTap(btnStart, startMonitoring);
+    addTap(btnStop,  stopMonitoring);
+    addTap(btnSwitch, switchCamera);
   }
 
-  // ===== MONITORING LIFECYCLE =====
+  async function switchCamera() {
+    if (isRunning) {
+      stopLoop();
+      await camera.switchCamera();
+      resizeCanvases();
+      startLoop();
+    } else {
+      await camera.switchCamera();
+    }
+  }
+
+  // =========================================================================
+  // START MONITORING
+  // =========================================================================
   async function startMonitoring() {
     if (isRunning) return;
 
     try {
-      hud.setStatus('STARTING', '');
       btnStart.disabled = true;
+      btnStart.querySelector('span').textContent = 'STARTING...';
+      hud.setStatus('STARTING', '');
 
-      // Request audio context (requires user gesture)
-      alertSystem.init();
-
+      // Open camera
       await camera.start();
-      const { width, height } = camera.getDimensions();
+      resizeCanvases();
 
-      // Set up canvas sizes
-      hud.setDimensions(width, height);
-      hud.setVideoSize(width, height);
-      laneDetector.setDimensions(width, height);
-      depthEstimator.setFrameWidth(width);
-
-      // Fullscreen
+      // Fullscreen + orientation lock
       await requestFullscreen();
+
+      // Wait for orientation to fully settle before resizing canvases
+      await new Promise(r => setTimeout(r, 350));
+      resizeCanvases();
 
       isRunning = true;
       perfMonitor.startSession();
 
-      // UI swap
       btnStart.classList.add('hidden');
       btnStop.classList.remove('hidden');
+      btnStart.querySelector('span').textContent = 'START MONITORING';
       hudOverlay.classList.add('active');
       hud.setStatus('MONITORING', 'active');
 
@@ -135,21 +178,27 @@
       console.error('[App] Start failed:', err);
       hud.setStatus('ERROR', '');
       btnStart.disabled = false;
-      alert(`Cannot start camera: ${err.message}\n\nPlease grant camera permissions and reload.`);
+      btnStart.querySelector('span').textContent = 'START MONITORING';
+      alert(`Camera error: ${err.message}\n\nGrant camera permission and reload.`);
     }
   }
 
+  // =========================================================================
+  // STOP MONITORING
+  // =========================================================================
   function stopMonitoring() {
     if (!isRunning) return;
     isRunning = false;
 
+    // Stop the render loop immediately — UI feels instant
     stopLoop();
-    camera.stop();
-    alertSystem.stop();
+
+    // Clear visuals and audio immediately
     hud.clear();
     laneDetector.clear();
-    perfMonitor.stopSession();
+    alertSystem.stop();
 
+    // Swap buttons right away
     btnStop.classList.add('hidden');
     btnStart.classList.remove('hidden');
     btnStart.disabled = false;
@@ -157,48 +206,60 @@
     hud.setStatus('STANDBY', '');
 
     exitFullscreen();
+
+    // Defer slow teardown so UI updates paint first
+    setTimeout(() => {
+      camera.stop();
+      perfMonitor.stopSession();
+    }, 50);
   }
 
-  // ===== MAIN LOOP =====
+  // =========================================================================
+  // MAIN LOOP — detection is fire-and-forget so RAF is never blocked
+  // =========================================================================
   function startLoop() {
-    let lastTime = 0;
-    const targetInterval = 1000 / 30; // Cap at 30fps for processing
+    let lastDetectTime = 0;
+    let lastLaneTime   = 0;
+    let pendingDetect  = false;
+    let latestDetections = [];
 
-    async function loop(timestamp) {
+    const DETECT_MS = 120; // ms between detection calls (~8 detections/sec)
+    const LANE_MS   = 180; // ms between lane processing
+
+    function loop(timestamp) {
       if (!isRunning) return;
-
       animFrameId = requestAnimationFrame(loop);
-
-      const delta = timestamp - lastTime;
-      if (delta < targetInterval * 0.9) return; // Frame skip
-      lastTime = timestamp;
 
       const video = camera.getVideoElement();
       if (!video || video.readyState < 2) return;
 
-      // 1. Object detection (frame-skipped internally)
-      const rawDetections = await detector.detect(video);
+      // ── Object detection: async, never awaited in RAF ──────────────────
+      if (!pendingDetect && timestamp - lastDetectTime > DETECT_MS) {
+        lastDetectTime = timestamp;
+        pendingDetect  = true;
 
-      // 2. Depth estimation
-      const withDepth = depthEstimator.estimateAll(rawDetections);
+        detector.detect(video)
+          .then(raw => {
+            const withDepth = depthEstimator.estimateAll(raw);
+            latestDetections = predictor.process(withDepth);
+            alertSystem.setRisk(predictor.getSceneRisk());
+            hud.updateObjectCount(latestDetections.length);
+            depthEstimator.pruneHistory(
+              latestDetections.map((d, i) => `${d.class}_${i}`)
+            );
+          })
+          .catch(e => console.warn('[Loop] Detection error:', e.message))
+          .finally(() => { pendingDetect = false; });
+      }
 
-      // 3. Collision prediction
-      const withRisk = predictor.process(withDepth);
+      // ── Lane detection: also non-blocking ──────────────────────────────
+      if (timestamp - lastLaneTime > LANE_MS) {
+        lastLaneTime = timestamp;
+        laneDetector.process(video);
+      }
 
-      // 4. Lane detection (runs on its own skip schedule)
-      laneDetector.process(video);
-
-      // 5. Render HUD
-      hud.render(withRisk, predictor);
-      hud.updateObjectCount(withRisk.length);
-
-      // 6. Audio alerts
-      const sceneRisk = predictor.getSceneRisk();
-      alertSystem.setRisk(sceneRisk);
-
-      // 7. Prune depth smoother
-      const activeIds = withRisk.map((d, i) => `${d.class}_${i}`);
-      depthEstimator.pruneHistory(activeIds);
+      // ── HUD render: always runs every frame, always fast ───────────────
+      hud.render(latestDetections, predictor);
     }
 
     animFrameId = requestAnimationFrame(loop);
@@ -211,66 +272,97 @@
     }
   }
 
-  // ===== FULLSCREEN =====
+  // =========================================================================
+  // CANVAS RESIZE
+  // =========================================================================
+  function resizeCanvases() {
+    const { width, height } = camera.getDimensions();
+    if (!width || !height) return;
+    hud.setDimensions(width, height);
+    hud.setVideoSize(width, height);
+    laneDetector.setDimensions(width, height);
+    depthEstimator.setFrameWidth(width);
+  }
+
+  // =========================================================================
+  // FULLSCREEN + ORIENTATION LOCK
+  // =========================================================================
   async function requestFullscreen() {
     try {
       const el = document.documentElement;
-      if (el.requestFullscreen) await el.requestFullscreen();
+      if (el.requestFullscreen)            await el.requestFullscreen();
       else if (el.webkitRequestFullscreen) await el.webkitRequestFullscreen();
     } catch (e) {
-      console.warn('[App] Fullscreen request failed:', e.message);
+      console.warn('[App] Fullscreen failed:', e.message);
+    }
+
+    // Lock landscape — must come after fullscreen on most browsers
+    try {
+      if (screen.orientation && screen.orientation.lock) {
+        await screen.orientation.lock('landscape');
+        console.log('[App] Orientation locked: landscape');
+      }
+    } catch (e) {
+      console.warn('[App] Orientation lock not supported:', e.message);
     }
   }
 
   function exitFullscreen() {
     try {
-      if (document.exitFullscreen) document.exitFullscreen();
+      if (screen.orientation && screen.orientation.unlock) {
+        screen.orientation.unlock();
+      }
+    } catch (e) {}
+    try {
+      if (document.exitFullscreen)            document.exitFullscreen();
       else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
     } catch (e) {}
   }
 
-  // ===== PWA INSTALL =====
+  // =========================================================================
+  // PWA INSTALL PROMPT
+  // =========================================================================
   function setupPWAInstall() {
     window.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault();
       deferredInstallPrompt = e;
-      const prompt = document.getElementById('install-prompt');
-      if (prompt) {
-        prompt.classList.remove('hidden');
-        document.getElementById('btn-install').addEventListener('click', async () => {
-          prompt.classList.add('hidden');
-          deferredInstallPrompt.prompt();
-          const { outcome } = await deferredInstallPrompt.userChoice;
-          console.log('[PWA] Install outcome:', outcome);
-          deferredInstallPrompt = null;
-        });
-        document.getElementById('btn-dismiss-install').addEventListener('click', () => {
-          prompt.classList.add('hidden');
-        });
-        // Auto-dismiss after 10s
-        setTimeout(() => prompt.classList.add('hidden'), 10000);
-      }
+      const prompt   = document.getElementById('install-prompt');
+      const btnInst  = document.getElementById('btn-install');
+      const btnDism  = document.getElementById('btn-dismiss-install');
+      if (!prompt) return;
+
+      prompt.classList.remove('hidden');
+
+      btnInst.addEventListener('click', async () => {
+        prompt.classList.add('hidden');
+        deferredInstallPrompt.prompt();
+        await deferredInstallPrompt.userChoice;
+        deferredInstallPrompt = null;
+      }, { once: true });
+
+      btnDism.addEventListener('click', () => prompt.classList.add('hidden'), { once: true });
+      setTimeout(() => prompt.classList.add('hidden'), 12000);
     });
   }
 
-  // ===== VISIBILITY HANDLING =====
+  // =========================================================================
+  // VISIBILITY — pause loop when tab is hidden to save battery
+  // =========================================================================
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden && isRunning) {
-      stopLoop(); // Pause when tab hidden
-    } else if (!document.hidden && isRunning) {
-      startLoop(); // Resume when visible
-    }
+    if (document.hidden && isRunning)  stopLoop();
+    else if (!document.hidden && isRunning) startLoop();
   });
 
-  // ===== RESIZE HANDLING =====
+  // =========================================================================
+  // RESIZE — re-fit canvases if window resizes
+  // =========================================================================
   window.addEventListener('resize', () => {
-    if (!isRunning) return;
-    const { width, height } = camera.getDimensions();
-    hud.setDimensions(width, height);
-    laneDetector.setDimensions(width, height);
+    if (isRunning) resizeCanvases();
   });
 
-  // ===== START =====
+  // =========================================================================
+  // BOOT
+  // =========================================================================
   initApp();
 
 })();
