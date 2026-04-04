@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0a0a0f" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="CollisionGuard" />
+  <title>CollisionGuard — Vision Alert System</title>
+  <link rel="manifest" href="public/manifest.json" />
+  <link rel="apple-touch-icon" href="public/icons/icon-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Barlow+Condensed:wght@300;400;600;700;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles/main.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- Splash Screen -->
+    <div id="splash-screen">
+      <div class="splash-grid"></div>
+      <div class="splash-content">
+        <div class="splash-logo">
+          <div class="logo-hexagon">
+            <svg viewBox="0 0 60 60" fill="none">
+              <polygon points="30,2 54,16 54,44 30,58 6,44 6,16" stroke="#00ff88" stroke-width="1.5" fill="none"/>
+              <polygon points="30,10 46,19 46,41 30,50 14,41 14,19" stroke="#00ff88" stroke-width="0.5" fill="rgba(0,255,136,0.05)"/>
+              <circle cx="30" cy="30" r="8" fill="#00ff88" opacity="0.9"/>
+              <circle cx="30" cy="30" r="4" fill="#0a0a0f"/>
+              <line x1="30" y1="22" x2="30" y2="18" stroke="#00ff88" stroke-width="1.5"/>
+              <line x1="30" y1="38" x2="30" y2="42" stroke="#00ff88" stroke-width="1.5"/>
+            </svg>
+          </div>
+          <div class="splash-title">
+            <span class="title-main">COLLISION</span>
+            <span class="title-sub">GUARD</span>
+          </div>
+        </div>
+        <div class="splash-tagline">Vision-Based Collision Alert System</div>
+        <div class="splash-loading">
+          <div class="loading-bar"><div class="loading-fill" id="loading-fill"></div></div>
+          <div class="loading-status" id="loading-status">Initializing system...</div>
+        </div>
+      </div>
+      <div class="splash-corner top-left">SYS v2.0</div>
+      <div class="splash-corner top-right">READY</div>
+      <div class="splash-corner bottom-left">TFJS + COCO-SSD</div>
+      <div class="splash-corner bottom-right">PWA</div>
+    </div>
+
+    <!-- Main App -->
+    <div id="main-app" class="hidden">
+      <!-- Video Canvas Layer -->
+      <div id="camera-view">
+        <video id="video" playsinline autoplay muted></video>
+        <canvas id="overlay-canvas"></canvas>
+        <canvas id="lane-canvas"></canvas>
+      </div>
+
+      <!-- HUD Overlays -->
+      <div id="hud-overlay">
+        <!-- Top Bar -->
+        <div class="hud-top">
+          <div class="hud-badge status-badge" id="status-badge">
+            <span class="badge-dot" id="status-dot"></span>
+            <span id="status-text">STANDBY</span>
+          </div>
+          <div class="hud-center-title">COLLISION<span>GUARD</span></div>
+          <div class="hud-badge fps-badge">
+            <span id="fps-display">-- FPS</span>
+          </div>
+        </div>
+
+        <!-- Side Stats -->
+        <div class="hud-left">
+          <div class="stat-panel">
+            <div class="stat-label">NEAREST</div>
+            <div class="stat-value" id="nearest-dist">--.-m</div>
+          </div>
+          <div class="stat-panel">
+            <div class="stat-label">OBJECTS</div>
+            <div class="stat-value" id="object-count">0</div>
+          </div>
+          <div class="stat-panel">
+            <div class="stat-label">RISK</div>
+            <div class="stat-value risk-value" id="risk-level">NONE</div>
+          </div>
+        </div>
+
+        <!-- Alert Banner -->
+        <div class="alert-banner hidden" id="alert-banner">
+          <div class="alert-icon">⚠</div>
+          <div class="alert-text" id="alert-text">COLLISION WARNING</div>
+        </div>
+
+        <!-- Detection Legend -->
+        <div class="hud-legend">
+          <div class="legend-item"><span class="legend-dot safe"></span>SAFE &gt;5m</div>
+          <div class="legend-item"><span class="legend-dot medium"></span>MED 2-5m</div>
+          <div class="legend-item"><span class="legend-dot danger"></span>HIGH &lt;2m</div>
+        </div>
+
+        <!-- Bottom Controls -->
+        <div class="hud-bottom">
+          <div class="controls-row">
+            <button class="ctrl-btn secondary" id="btn-switch-camera" title="Switch Camera">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                <path d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/>
+                <path d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/>
+                <path d="M19 4l-3 3m0-3l3 3" stroke-width="1"/>
+              </svg>
+              <span>SWITCH</span>
+            </button>
+            <button class="ctrl-btn primary" id="btn-start">
+              <svg viewBox="0 0 24 24" fill="currentColor">
+                <polygon points="5,3 19,12 5,21"/>
+              </svg>
+              <span>START MONITORING</span>
+            </button>
+            <button class="ctrl-btn danger hidden" id="btn-stop">
+              <svg viewBox="0 0 24 24" fill="currentColor">
+                <rect x="6" y="6" width="12" height="12" rx="1"/>
+              </svg>
+              <span>STOP</span>
+            </button>
+            <button class="ctrl-btn secondary" id="btn-dashboard" title="Dashboard">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                <rect x="2" y="3" width="7" height="9" rx="1"/>
+                <rect x="2" y="14" width="7" height="7" rx="1"/>
+                <rect x="11" y="3" width="11" height="5" rx="1"/>
+                <rect x="11" y="10" width="11" height="11" rx="1"/>
+              </svg>
+              <span>DASH</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Performance Dashboard (slide-up panel) -->
+      <div id="dashboard-panel" class="hidden">
+        <div class="dash-header">
+          <span>PERFORMANCE MONITOR</span>
+          <div class="online-badge" id="online-badge">⬤ OFFLINE</div>
+          <button id="btn-close-dash">✕</button>
+        </div>
+        <div class="dash-grid">
+          <div class="dash-card">
+            <div class="dash-card-label">FPS</div>
+            <canvas id="fps-chart" width="200" height="60"></canvas>
+            <div class="dash-card-value" id="dash-fps">--</div>
+          </div>
+          <div class="dash-card">
+            <div class="dash-card-label">DETECTION LATENCY</div>
+            <canvas id="latency-chart" width="200" height="60"></canvas>
+            <div class="dash-card-value" id="dash-latency">-- ms</div>
+          </div>
+          <div class="dash-card">
+            <div class="dash-card-label">DEPTH INFERENCE</div>
+            <canvas id="depth-chart" width="200" height="60"></canvas>
+            <div class="dash-card-value" id="dash-depth">-- ms</div>
+          </div>
+          <div class="dash-card">
+            <div class="dash-card-label">DETECTIONS / SEC</div>
+            <canvas id="detections-chart" width="200" height="60"></canvas>
+            <div class="dash-card-value" id="dash-detections">--</div>
+          </div>
+        </div>
+        <div class="dash-session">
+          <div class="session-stat"><span>Session</span><span id="session-time">00:00</span></div>
+          <div class="session-stat"><span>Total Alerts</span><span id="total-alerts">0</span></div>
+          <div class="session-stat"><span>Avg FPS</span><span id="avg-fps">--</span></div>
+          <div class="session-stat"><span>Network</span><span id="network-status">--</span></div>
+        </div>
+      </div>
+
+      <!-- Install PWA Prompt -->
+      <div id="install-prompt" class="hidden">
+        <div class="install-content">
+          <div class="install-icon">📱</div>
+          <div class="install-text">
+            <strong>Install CollisionGuard</strong>
+            <span>Works offline, faster access</span>
+          </div>
+          <button id="btn-install">INSTALL</button>
+          <button id="btn-dismiss-install">✕</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scripts -->
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+  <script src="src/utils/EventBus.js"></script>
+  <script src="src/performance/PerformanceMonitor.js"></script>
+  <script src="src/camera/CameraManager.js"></script>
+  <script src="src/detection/ObjectDetector.js"></script>
+  <script src="src/depth/DepthEstimator.js"></script>
+  <script src="src/lane/LaneDetector.js"></script>
+  <script src="src/collision/CollisionPredictor.js"></script>
+  <script src="src/ui/AlertSystem.js"></script>
+  <script src="src/ui/HUD.js"></script>
+  <script src="src/ui/Dashboard.js"></script>
+  <script src="src/app.js"></script>
+</body>
+</html>
